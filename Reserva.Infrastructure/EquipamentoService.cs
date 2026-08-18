@@ -1,68 +1,108 @@
-using Reserva.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using Reserva.Domain.Entities;
 using Reserva.Infrastructure.Data;
 
-namespace Reserva.Infrastructure
-{
+namespace Reserva.Infrastructure;
 
-    public class EquipamentoService
+public class EquipamentoService
+{
+    private readonly AppDbContext _context;
+
+    public EquipamentoService(AppDbContext context)
     {
-        private readonly AppDbContext _context;
-
-        public EquipamentoService(AppDbContext context)
-        {
-            _context = context;
-        }
-
-        public async Task<List<Equipamento>> ListarAsync()
-        {
-            return await _context.Equipamentos.ToListAsync();
-        }
-
-       public async Task<bool> RemoverAsync(int id)
-{
-    // Verifica se o equipamento está vinculado a alguma reserva
-    bool temReservas = await _context.Reservas.AnyAsync(r => r.EquipamentoId == id);
-
-    if (temReservas)
-        throw new Exception("Este equipamento está associado a uma ou mais reservas e não pode ser removido.");
-
-    var equipamento = await _context.Equipamentos.FindAsync(id);
-    if (equipamento == null)
-        return false;
-
-    _context.Equipamentos.Remove(equipamento);
-    await _context.SaveChangesAsync();
-    return true;
-}
-       public async Task AdicionarAsync(Equipamento equipamento)
-{
-    _context.Equipamentos.Add(equipamento);
-    await _context.SaveChangesAsync();
-}
-public async Task AtualizarAsync(Equipamento equipamento)
-{
-    var equipamentoExistente = await _context.Equipamentos.FindAsync(equipamento.Id);
-
-    if (equipamentoExistente is null)
-        throw new Exception("Equipamento não encontrado");
-
-    equipamentoExistente.Nome = equipamento.Nome;
-    equipamentoExistente.Tipo = equipamento.Tipo;
-    equipamentoExistente.Disponivel = equipamento.Disponivel;
-
-    await _context.SaveChangesAsync();
-}
-public async Task<List<Equipamento>> ListarDisponiveisAsync()
-{
-    return await _context.Equipamentos
-        .Where(e => e.Disponivel)
-        .ToListAsync();
-}
-
-
-
-
+        _context = context;
     }
 
+    public async Task<IReadOnlyList<Equipamento>> ListarAsync()
+    {
+        return await _context.Equipamentos
+            .AsNoTracking()
+            .OrderBy(e => e.Nome)
+            .ThenBy(e => e.Tipo)
+            .ToListAsync();
+    }
+
+    public async Task<Equipamento?> BuscarPorIdAsync(int id)
+    {
+        return await _context.Equipamentos
+            .AsNoTracking()
+            .SingleOrDefaultAsync(e => e.Id == id);
+    }
+
+    public async Task<bool> RemoverAsync(int id)
+    {
+        var equipamento = await _context.Equipamentos.FindAsync(id);
+        if (equipamento is null)
+        {
+            return false;
+        }
+
+        var temReservas = await _context.Reservas.AnyAsync(r => r.EquipamentoId == id);
+        if (temReservas)
+        {
+            throw new BusinessRuleException("Este equipamento possui reservas e não pode ser removido.");
+        }
+
+        _context.Equipamentos.Remove(equipamento);
+        await _context.SaveChangesAsync();
+        return true;
+    }
+
+    public async Task<Equipamento> AdicionarAsync(Equipamento equipamento)
+    {
+        NormalizarEValidar(equipamento);
+        _context.Equipamentos.Add(equipamento);
+        await _context.SaveChangesAsync();
+        return equipamento;
+    }
+
+    public async Task<Equipamento?> AtualizarAsync(Equipamento equipamento)
+    {
+        NormalizarEValidar(equipamento);
+
+        var equipamentoExistente = await _context.Equipamentos.FindAsync(equipamento.Id);
+        if (equipamentoExistente is null)
+        {
+            return null;
+        }
+
+        var possuiReserva = await _context.Reservas.AnyAsync(r => r.EquipamentoId == equipamento.Id);
+        if (possuiReserva && equipamentoExistente.Disponivel != equipamento.Disponivel)
+        {
+            throw new BusinessRuleException("A disponibilidade não pode ser alterada enquanto houver uma reserva ativa.");
+        }
+
+        equipamentoExistente.Nome = equipamento.Nome;
+        equipamentoExistente.Tipo = equipamento.Tipo;
+        equipamentoExistente.Disponivel = equipamento.Disponivel;
+
+        await _context.SaveChangesAsync();
+        return equipamentoExistente;
+    }
+
+    public async Task<IReadOnlyList<Equipamento>> ListarDisponiveisAsync()
+    {
+        return await _context.Equipamentos
+            .AsNoTracking()
+            .Where(e => e.Disponivel)
+            .OrderBy(e => e.Nome)
+            .ThenBy(e => e.Tipo)
+            .ToListAsync();
+    }
+
+    private static void NormalizarEValidar(Equipamento equipamento)
+    {
+        equipamento.Nome = equipamento.Nome?.Trim() ?? string.Empty;
+        equipamento.Tipo = equipamento.Tipo?.Trim() ?? string.Empty;
+
+        if (string.IsNullOrWhiteSpace(equipamento.Nome))
+        {
+            throw new BusinessRuleException("Informe o nome do equipamento.");
+        }
+
+        if (string.IsNullOrWhiteSpace(equipamento.Tipo))
+        {
+            throw new BusinessRuleException("Informe o tipo do equipamento.");
+        }
+    }
 }

@@ -2,17 +2,24 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Reserva.Infrastructure.Data;
 
-namespace Reserva.Infrastructure
+namespace Reserva.Infrastructure;
+
+public class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbContext>
 {
-    public class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbContext>
+    public AppDbContext CreateDbContext(string[] args)
     {
-        public AppDbContext CreateDbContext(string[] args)
+        var connectionString = Environment.GetEnvironmentVariable("RESERVA_CONNECTION_STRING")
+            ?? Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
         {
-            var optionsBuilder = new DbContextOptionsBuilder<AppDbContext>();
-                optionsBuilder.UseSqlServer("Server=localhost\\SQLEXPRESS02;Database=ReservaDb;Trusted_Connection=True;Encrypt=False");
-
-
-            return new AppDbContext(optionsBuilder.Options);
+            throw new InvalidOperationException(
+                "Defina RESERVA_CONNECTION_STRING ou ConnectionStrings__DefaultConnection para executar comandos do Entity Framework.");
         }
+
+        var optionsBuilder = new DbContextOptionsBuilder<AppDbContext>();
+        optionsBuilder.UseSqlServer(connectionString);
+
+        return new AppDbContext(optionsBuilder.Options);
     }
-}   
+}
