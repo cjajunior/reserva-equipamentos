@@ -1,34 +1,36 @@
-## Ignore pasta de build
-bin/
-obj/
+# Build e artefatos do .NET
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+publish/
+artifacts/
+TestResults/
+.dotnet/
 
-## Ignore configurações de IDE
-.vscode/
+# IDEs e arquivos locais
 .vs/
+.vscode/
 .idea/
-
-## Ignore arquivos de log e cache
-*.log
 *.suo
 *.user
 *.userosscache
 *.sln.docstates
 
-## Ignora pacotes e dependências temporárias
+# Pacotes e caches
 packages/
 *.nupkg
+*.snupkg
+*.log
+*.db
+*.db-shm
+*.db-wal
 
-## Ignore arquivos de sistema
-.DS_Store
-Thumbs.db
-
-## Ignore secrets
+# Configurações locais e segredos
 appsettings.Development.json
 appsettings.Local.json
 secrets.json
 
-## Ignore publish temporário
-publish/
-wwwroot/dist/
-
-.fake
+# Sistema operacional
+.DS_Store
+Thumbs.db

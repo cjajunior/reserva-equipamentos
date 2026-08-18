@@ -1,7 +1,67 @@
-﻿@page "/"
+@page "/"
+@inject EquipamentoService EquipamentoService
+@inject ReservaService ReservaService
 
-<PageTitle>Home</PageTitle>
+<PageTitle>Reserva de equipamentos</PageTitle>
 
-<h1>Hello, world!</h1>
+<section class="mb-4">
+    <h1>Reserva de equipamentos</h1>
+    <p class="lead text-muted">Gerencie o inventário e acompanhe as reservas ativas em um só lugar.</p>
+</section>
 
-Welcome to your new app.
+@if (carregando)
+{
+    <p class="text-muted">Carregando indicadores...</p>
+}
+else
+{
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card h-100 shadow-sm">
+                <div class="card-body">
+                    <p class="text-uppercase small text-muted mb-2">Equipamentos cadastrados</p>
+                    <p class="display-6 mb-0">@totalEquipamentos</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100 shadow-sm border-success">
+                <div class="card-body">
+                    <p class="text-uppercase small text-muted mb-2">Disponíveis</p>
+                    <p class="display-6 mb-0 text-success">@equipamentosDisponiveis</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100 shadow-sm border-primary">
+                <div class="card-body">
+                    <p class="text-uppercase small text-muted mb-2">Reservas ativas</p>
+                    <p class="display-6 mb-0 text-primary">@reservasAtivas</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2">
+        <NavLink class="btn btn-primary" href="reservas">Fazer uma reserva</NavLink>
+        <NavLink class="btn btn-outline-secondary" href="equipamentos">Gerenciar equipamentos</NavLink>
+    </div>
+}
+
+@code {
+    private bool carregando = true;
+    private int totalEquipamentos;
+    private int equipamentosDisponiveis;
+    private int reservasAtivas;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var equipamentos = await EquipamentoService.ListarAsync();
+        var reservas = await ReservaService.ListarAsync();
+
+        totalEquipamentos = equipamentos.Count;
+        equipamentosDisponiveis = equipamentos.Count(e => e.Disponivel);
+        reservasAtivas = reservas.Count;
+        carregando = false;
+    }
+}

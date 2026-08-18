@@ -1,120 +1,162 @@
 @page "/reservas"
 @inject ReservaService ReservaService
 @inject EquipamentoService EquipamentoService
-@using Reserva.Domain.Entities
-@using Reserva.Infrastructure
-@inject HttpClient Http
 
+<PageTitle>Reservas</PageTitle>
 
-
-<h3>📆 Reservas</h3>
+<h1>Reservas</h1>
+<p class="text-muted">Ao criar uma reserva, o equipamento deixa de aparecer como disponível. Ao removê-la, ele é liberado novamente.</p>
 
 @if (!string.IsNullOrWhiteSpace(mensagem))
 {
-    <div class="alert alert-success">@mensagem</div>
+    <div class="alert @(mensagemEhErro ? "alert-danger" : "alert-success")" role="alert">
+        @mensagem
+    </div>
 }
 
-<EditForm Model="@novaReserva" OnValidSubmit="Reservar">
-    <DataAnnotationsValidator />
-    <ValidationSummary />
+<div class="card shadow-sm mb-4">
+    <div class="card-body">
+        <h2 class="h4 card-title">Nova reserva</h2>
 
-    <div class="mb-3">
-        <label>Nome do Usuário:</label>
-        <InputText class="form-control" @bind-Value="novaReserva.NomeUsuario" />
+        <EditForm Model="@novaReserva" OnValidSubmit="ReservarAsync">
+            <DataAnnotationsValidator />
+            <ValidationSummary class="text-danger" />
+
+            <div class="row g-3">
+                <div class="col-md-5">
+                    <label class="form-label" for="nomeUsuario">Responsável</label>
+                    <InputText id="nomeUsuario" class="form-control" @bind-Value="novaReserva.NomeUsuario" />
+                    <ValidationMessage For="@(() => novaReserva.NomeUsuario)" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="dataReserva">Data</label>
+                    <InputDate id="dataReserva" class="form-control" @bind-Value="novaReserva.DataReserva" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="equipamento">Equipamento</label>
+                    <InputSelect id="equipamento" class="form-select" @bind-Value="novaReserva.EquipamentoId">
+                        <option value="0">Selecione um equipamento</option>
+                        @foreach (var equipamento in equipamentosDisponiveis)
+                        {
+                            <option value="@equipamento.Id">@equipamento.Nome — @equipamento.Tipo</option>
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="@(() => novaReserva.EquipamentoId)" />
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary mt-3" disabled="@salvando">
+                @(salvando ? "Salvando..." : "Confirmar reserva")
+            </button>
+        </EditForm>
+    </div>
+</div>
+
+<section>
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h4 mb-0">Reservas ativas</h2>
+        <span class="badge text-bg-secondary">@reservas.Count</span>
     </div>
 
-    <div class="mb-3">
-        <label>Data da Reserva:</label>
-        <InputDate class="form-control" @bind-Value="novaReserva.DataReserva" />
-    </div>
-
-    <div class="mb-3">
-        <label>Equipamento:</label>
-        <InputSelect class="form-control" @bind-Value="novaReserva.EquipamentoId">
-            <option value="">Selecione...</option>
-            @foreach (var equipamento in equipamentosDisponiveis)
-            {
-                <option value="@equipamento.Id">@equipamento.Nome (@equipamento.Tipo)</option>
-            }
-        </InputSelect>
-    </div>
-
-    <button type="submit" class="btn btn-success">Reservar</button>
-</EditForm>
-
-<hr />
-
-<h4>Reservas Realizadas</h4>
-
-@if (reservas.Count == 0)
-{
-    <p>Nenhuma reserva registrada.</p>
-}
-else
-{
-    <table class="table">
-        <thead>
-            <tr>
-                <th>Usuário</th>
-                <th>Data</th>
-                <th>Equipamento</th>
-                <th></th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var reserva in reservas)
-            {
-                <tr>
-                    <td>@reserva.NomeUsuario</td>
-                    <td>@reserva.DataReserva.ToShortDateString()</td>
-                    <td>@reserva.Equipamento?.Nome (@reserva.Equipamento?.Tipo)</td>
-                    <td>
-                        <button class="btn btn-danger btn-sm" @onclick="() => Remover(reserva.Id)">Remover</button>
-                    </td>
-                </tr>
-            }
-        </tbody>
-    </table>
-}
+    @if (reservas.Count == 0)
+    {
+        <div class="alert alert-light border">Nenhuma reserva ativa no momento.</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead>
+                    <tr>
+                        <th scope="col">Responsável</th>
+                        <th scope="col">Data</th>
+                        <th scope="col">Equipamento</th>
+                        <th scope="col" class="text-end">Ações</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var reserva in reservas)
+                    {
+                        <tr @key="reserva.Id">
+                            <td>@reserva.NomeUsuario</td>
+                            <td>@reserva.DataReserva.ToString("dd/MM/yyyy")</td>
+                            <td>@reserva.Equipamento?.Nome <span class="text-muted">— @reserva.Equipamento?.Tipo</span></td>
+                            <td class="text-end">
+                                <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => RemoverAsync(reserva.Id)">
+                                    Cancelar reserva
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
 
 @code {
-    private List<ReservaEntity> reservas = new();
-    private List<Equipamento> equipamentosDisponiveis = new();
-    private ReservaEntity novaReserva = new();
-    private string mensagem = string.Empty;
+    private IReadOnlyList<ReservaEntity> reservas = Array.Empty<ReservaEntity>();
+    private IReadOnlyList<Equipamento> equipamentosDisponiveis = Array.Empty<Equipamento>();
+    private ReservaEntity novaReserva = CriarNovaReserva();
+    private string? mensagem;
+    private bool mensagemEhErro;
+    private bool salvando;
 
     protected override async Task OnInitializedAsync()
     {
-        await CarregarDados();
+        await CarregarDadosAsync();
     }
 
-    private async Task CarregarDados()
+    private async Task CarregarDadosAsync()
     {
         reservas = await ReservaService.ListarAsync();
         equipamentosDisponiveis = await EquipamentoService.ListarDisponiveisAsync();
     }
 
- private async Task Reservar()
-{
-    Console.WriteLine("Tentando reservar...");
-    try
+    private async Task ReservarAsync()
     {
-        novaReserva.UsuarioId = 1; // Confirma que esse ID existe
-        await Http.PostAsJsonAsync("http://localhost:5050/api/reserva", novaReserva);
-        novaReserva = new ReservaEntity();
-        mensagem = "Reserva realizada com sucesso.";
-        await CarregarDados();
-    }
-    catch
-    {
-        mensagem = "Erro ao realizar reserva.";
-    }
-}
+        salvando = true;
+        mensagem = null;
 
-    private async Task Remover(int id)
+        try
+        {
+            await ReservaService.AdicionarAsync(novaReserva);
+            novaReserva = CriarNovaReserva();
+            mensagem = "Reserva criada com sucesso.";
+            mensagemEhErro = false;
+            await CarregarDadosAsync();
+        }
+        catch (BusinessRuleException exception)
+        {
+            mensagem = exception.Message;
+            mensagemEhErro = true;
+        }
+        finally
+        {
+            salvando = false;
+        }
+    }
+
+    private async Task RemoverAsync(int id)
     {
-        await ReservaService.RemoverAsync(id);
-        mensagem = "Reserva removida com sucesso.";
-        await CarregarDados();
+        if (await ReservaService.RemoverAsync(id))
+        {
+            mensagem = "Reserva cancelada e equipamento liberado.";
+            mensagemEhErro = false;
+            await CarregarDadosAsync();
+            return;
+        }
+
+        mensagem = "A reserva não foi encontrada.";
+        mensagemEhErro = true;
+    }
+
+    private static ReservaEntity CriarNovaReserva()
+    {
+        return new ReservaEntity
+        {
+            DataReserva = DateTime.Today,
+            UsuarioId = 1
+        };
     }
 }
